@@ -179,7 +179,7 @@ endfor
 # Keep syntax parsing, but render syntax as plain text.
 for group in [
     'Comment', 'Constant', 'Identifier', 'Statement',
-    'PreProc', 'Type', 'Special', 'Underlined',
+    'PreProc', 'Type', 'Special', 'Underlined', 'Directory',
 ]
     execute 'highlight! link ' .. group .. ' Normal'
 endfor
@@ -279,22 +279,15 @@ def LspNodeServerPath(command: string): string
     return empty(path) ? command : path
 enddef
 
-# Prefer a project-local TypeScript 7 LSP, then the mise-managed global one.
+# vim-lsp requires an LSP implementation, not the TypeScript compiler (tsc)
+# or tsserver. Resolve typescript-language-server from the project or PATH.
 def TypescriptLspPath(): string
-    var project_path = LspProjectServerPath('tsc')
+    var project_path = LspProjectServerPath('typescript-language-server')
     if !empty(project_path)
         return project_path
     endif
 
-    var root = trim(system('mise where npm:typescript 2>/dev/null'))
-    if v:shell_error == 0
-        var global_path = root .. '/node_modules/.bin/tsc'
-        if executable(global_path)
-            return global_path
-        endif
-    endif
-
-    return LspNodeServerPath('tsc')
+    return exepath('typescript-language-server')
 enddef
 
 # Packages are loaded after vimrc, so wait for LspSetup.
@@ -306,13 +299,7 @@ def g:SetupLsp()
         'omniComplete': v:true,
     })
 
-    g:LspAddServer([
-        {
-            'name': 'typescript',
-            'filetype': ['javascript', 'javascriptreact', 'typescript', 'typescriptreact'],
-            'path': TypescriptLspPath(),
-            'args': ['--lsp', '--stdio'],
-        },
+    var servers = [
         {
             'name': 'tailwindcss',
             'filetype': ['html', 'javascriptreact', 'typescriptreact'],
@@ -348,7 +335,19 @@ def g:SetupLsp()
                 },
             },
         },
-    ])
+    ]
+
+    var typescript_lsp = TypescriptLspPath()
+    if !empty(typescript_lsp)
+        insert(servers, {
+            'name': 'typescript',
+            'filetype': ['javascript', 'javascriptreact', 'typescript', 'typescriptreact'],
+            'path': typescript_lsp,
+            'args': ['--stdio'],
+        }, 0)
+    endif
+
+    g:LspAddServer(servers)
 enddef
 
 augroup lsp_setup
